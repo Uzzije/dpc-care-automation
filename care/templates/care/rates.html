@@ -1,0 +1,26 @@
+{% extends "care/base.html" %}
+{% load humanize %}
+{% block title %}Your rates{% endblock %}
+{% block content %}
+<h1>Your negotiated rates</h1>
+<p class="mute">Cash prices you've agreed with local providers. Only your practice sees them, and they're shown alongside hospital prices.</p>
+<form method="post" enctype="multipart/form-data">
+  {% csrf_token %}
+  <label for="file">Upload a CSV</label><input id="file" name="file" type="file" accept=".csv,text/csv">
+  <label for="csv">Or paste it</label>
+  <textarea id="csv" name="csv" rows="5" placeholder="provider,service_code,amount,borough,kind
+Brooklyn Open MRI,73721,425,Brooklyn,imaging"></textarea>
+  <p class="mute">Columns: provider, service_code, amount, and optionally borough and kind ({{ kinds|join:", " }}).</p>
+  <p><button type="submit">Import rates</button></p>
+</form>
+{% if result %}
+  <p class="msg{% if result.errors %} warning{% endif %}">{{ result.imported }} rate{{ result.imported|pluralize }} imported.{% for e in result.errors %}<br>{{ e }}{% endfor %}</p>
+{% endif %}
+{% if rates %}
+<h2>Current rates</h2>
+<table>
+  <thead><tr><th>Service</th><th>Provider</th><th class="num">Rate</th></tr></thead>
+  {% for p in rates %}<tr><td>{{ p.service.name }} <span class="mute">{{ p.service.code }}</span></td><td>{{ p.provider.name }}</td><td class="num">${{ p.amount|floatformat:2|intcomma }}</td></tr>{% endfor %}
+</table>
+{% endif %}
+{% endblock %}

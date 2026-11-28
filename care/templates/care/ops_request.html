@@ -1,0 +1,44 @@
+{% extends "care/base.html" %}
+{% load humanize %}
+{% block title %}Ops #{{ r.pk }}{% endblock %}
+{% block content %}
+<p class="mute"><a href="{% url 'ops_queue' %}">Ops queue</a> / #{{ r.pk }}</p>
+<h1>{{ r.service.name }} · {{ r.patient }}</h1>
+<p><span class="tag">{{ r.get_status_display }}</span> <span class="mute">{{ r.practice }} → {{ r.chosen_price.provider.name|default:"no provider yet" }}{% if r.quoted_amount %} at ${{ r.quoted_amount|floatformat:2|intcomma }}{% endif %}</span></p>
+{% if r.order_document %}<p><a href="{{ r.order_document.url }}">Signed order</a></p>{% endif %}
+
+{% if r.status == "to_send" and draft %}
+  <h2>1. Review and send the request</h2>
+  <p class="mute">Check it, send it by fax or email from the practice's name, then mark it sent.</p>
+  <pre>{{ draft.subject }}
+
+{{ draft.body }}</pre>
+  <form method="post" class="grid">{% csrf_token %}<input type="hidden" name="action" value="sent">
+    <div><label for="channel">Sent by</label><select id="channel" name="channel">{% for v, l in channels %}{% if v == "fax" or v == "email" %}<option value="{{ v }}" {% if v == draft.channel %}selected{% endif %}>{{ l }}</option>{% endif %}{% endfor %}</select></div>
+    <div><label for="to">Sent to (fax number or email)</label><input id="to" name="to" value="{{ draft.to }}" required></div>
+    <div style="align-self:end"><button type="submit">Mark sent</button></div>
+  </form>
+{% endif %}
+
+{% if r.status == "awaiting_reply" %}
+  <h2>2. Log the provider's reply</h2>
+  <form method="post" enctype="multipart/form-data" class="grid">{% csrf_token %}<input type="hidden" name="action" value="estimate">
+    <div><label for="amount">Estimate amount ($)</label><input id="amount" name="amount" inputmode="decimal" required></div>
+    <div><label for="appointment_at">Appointment</label><input id="appointment_at" name="appointment_at" type="datetime-local"></div>
+    <div><label for="document">Estimate document</label><input id="document" name="document" type="file" accept=".pdf,image/*"></div>
+    <div class="checks" style="align-self:end"><label><input type="checkbox" name="in_writing" checked>Received in writing</label></div>
+    <div style="grid-column:1/-1"><label for="notes">Notes (other providers' fees, conditions)</label><textarea id="notes" name="notes" rows="2"></textarea></div>
+    <div><button type="submit">Save estimate</button></div>
+  </form>
+  <h2>Log a call</h2>
+  <form method="post" class="row">{% csrf_token %}<input type="hidden" name="action" value="call_note"><input name="note" placeholder="Spoke to scheduling; they'll fax the estimate today" required style="flex:1;min-width:240px"><button class="quiet" type="submit">Save call</button></form>
+{% endif %}
+
+{% if estimate %}<p>Latest estimate: <b>${{ estimate.amount|floatformat:2|intcomma }}</b>{% if estimate.over_quote %} <span class="tag warn">+${{ estimate.over_quote|floatformat:2|intcomma }} over quote</span>{% endif %}</p>{% endif %}
+
+<h2>Jobs</h2>
+<table>{% for t in tasks %}<tr><td>{{ t.get_kind_display }}</td><td class="mute">{% if t.done_at %}Done {{ t.done_at|date:"M j, g:i A" }}: {{ t.outcome }}{% else %}Due {{ t.due_at|date:"M j, g:i A" }}{% endif %}</td></tr>{% endfor %}</table>
+
+{% if events %}<h2>History</h2>
+<table>{% for e in events %}<tr><td class="mute" style="white-space:nowrap">{{ e.created_at|date:"M j, g:i A" }}</td><td>{{ e.get_channel_display }} · {{ e.get_direction_display }}{% if e.to %} → {{ e.to }}{% endif %}<br>{{ e.body|linebreaksbr }}</td></tr>{% endfor %}</table>{% endif %}
+{% endblock %}

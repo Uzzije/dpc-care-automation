@@ -1,0 +1,43 @@
+{% extends "care/base.html" %}
+{% block title %}New request{% endblock %}
+{% block content %}
+<h1>New request</h1>
+<p class="mute">Describe what the patient needs, then pick the matching service.</p>
+<form method="post" enctype="multipart/form-data">
+  {% csrf_token %}
+  <label for="need">What does the patient need?</label>
+  <input id="need" name="need" value="{{ form.need|default:'' }}" placeholder="e.g. MRI of the left knee" required>
+
+  {% if matches %}
+    <label>Matching services</label>
+    {% for s in matches %}
+      <label style="color:inherit;display:flex;gap:8px;align-items:flex-start"><input type="radio" name="service_code" value="{{ s.code }}" style="width:auto;margin-top:4px" {% if forloop.first %}checked{% endif %} required>
+        <span><b>{{ s.name }}</b> <span class="mute">CPT {{ s.code }} · {{ s.includes }}</span></span></label>
+    {% endfor %}
+
+    <h2>Patient</h2>
+    {% if patients %}
+      <label for="patient_id">Existing patient</label>
+      <select id="patient_id" name="patient_id"><option value="">New patient (fill in below)</option>
+        {% for p in patients %}<option value="{{ p.pk }}">{{ p.last_name }}, {{ p.first_name }} ({{ p.date_of_birth|date:"m/d/Y" }})</option>{% endfor %}
+      </select>
+    {% endif %}
+    <div class="grid">
+      <div><label for="first_name">First name</label><input id="first_name" name="first_name" value="{{ form.first_name|default:'' }}"></div>
+      <div><label for="last_name">Last name</label><input id="last_name" name="last_name" value="{{ form.last_name|default:'' }}"></div>
+      <div><label for="date_of_birth">Date of birth</label><input id="date_of_birth" name="date_of_birth" type="date" value="{{ form.date_of_birth|default:'' }}"></div>
+      <div><label for="phone">Mobile (for the booking text)</label><input id="phone" name="phone" type="tel" value="{{ form.phone|default:'' }}"></div>
+    </div>
+
+    <h2>Order</h2>
+    <label for="order_document">Signed order (PDF or image)</label><input id="order_document" name="order_document" type="file" accept=".pdf,image/*">
+    <label for="clinical_notes">Notes for the provider</label><textarea id="clinical_notes" name="clinical_notes" rows="3" placeholder="Left knee, suspected meniscus tear">{{ form.clinical_notes|default:'' }}</textarea>
+    <label for="availability">Patient availability</label><input id="availability" name="availability" value="{{ form.availability|default:'' }}" placeholder="Weekday mornings">
+    <label>Boroughs (leave blank for anywhere)</label>
+    <div class="checks">{% for b in boroughs %}<label><input type="checkbox" name="boroughs" value="{{ b }}">{{ b }}</label>{% endfor %}</div>
+    <p><button type="submit">Create request and see prices</button></p>
+  {% else %}
+    <p><button type="submit">Find services</button></p>
+  {% endif %}
+</form>
+{% endblock %}

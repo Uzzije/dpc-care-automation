@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Requests{% endblock %} · Cash care requests</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1416);--ink:light-dark(#14161a,#e8eef0);--mute:light-dark(#5b6470,#9aa8ad);--rule:light-dark(#e2e5e9,#22323a);--teal:light-dark(#0b5d63,#5cc2c9);--tint:light-dark(#e8f3f3,#12282b);--warn:light-dark(#8a4b00,#f0b46a);--warnbg:light-dark(#fff4e5,#2a1e10)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:14px max(4vw,16px);border-bottom:1px solid var(--rule)}
+header b{font-size:17px;margin-inline-end:auto}header a{color:var(--teal);text-decoration:none}
+main{max-width:980px;margin:0 auto;padding:24px max(4vw,16px) 64px}
+h1{font-size:28px;margin:0 0 6px}h2{font-size:20px;margin:28px 0 8px}.mute{color:var(--mute)}
+table{width:100%;border-collapse:collapse}th,td{text-align:start;padding:10px 8px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600}td.num{text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}
+input,select,textarea,button{font:inherit;font-size:16px;border-radius:8px}
+input,select,textarea{border:1px solid var(--rule);background:var(--bg);color:var(--ink);padding:10px 12px;width:100%}
+label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 16px}
+button,.btn{display:inline-block;border:0;background:var(--teal);color:light-dark(#fff,#062022);padding:10px 18px;font-weight:600;cursor:pointer;min-height:44px;text-decoration:none}
+button.quiet{background:none;color:var(--teal);border:1px solid var(--rule)}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px;background:var(--tint);color:var(--teal);white-space:nowrap}
+.tag.warn{background:var(--warnbg);color:var(--warn)}
+.msg{padding:10px 14px;border-radius:8px;background:var(--tint);margin:0 0 16px}.msg.error,.msg.warning{background:var(--warnbg)}
+pre{white-space:pre-wrap;background:var(--tint);padding:14px;border-radius:8px;font:14px/1.5 ui-monospace,monospace}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.checks label{display:inline-flex;gap:6px;align-items:center;margin-inline-end:14px;color:var(--ink)}
+.checks input{width:auto}
+@media(max-width:600px){td,th{padding:8px 4px}table{font-size:14px}}
+</style>
+</head>
+<body>
+<header>
+  <b>Cash care requests</b>
+  {% if user.is_authenticated %}
+    {% if user.staff %}<a href="{% url 'request_list' %}">Requests</a><a href="{% url 'request_new' %}">New request</a><a href="{% url 'rates' %}">Your rates</a>{% endif %}
+    {% if user.is_staff %}<a href="{% url 'ops_queue' %}">Ops queue</a>{% endif %}
+    <form method="post" action="{% url 'logout' %}" style="display:inline">{% csrf_token %}<button class="quiet" type="submit">Sign out</button></form>
+  {% endif %}
+</header>
+<main>
+  {% for m in messages %}<p class="msg {{ m.tags }}">{{ m }}</p>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

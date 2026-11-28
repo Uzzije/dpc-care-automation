@@ -1,0 +1,19 @@
+{% extends "care/base.html" %}
+{% block title %}Ops queue{% endblock %}
+{% block content %}
+<h1>Ops queue</h1>
+<p class="mute">Open jobs, soonest due first.</p>
+{% if tasks %}
+<table>
+  <thead><tr><th>Due</th><th>Job</th><th>Request</th><th>Practice</th></tr></thead>
+  {% for t in tasks %}
+  <tr>
+    <td style="white-space:nowrap">{% if t.due_at < now %}<span class="tag warn">Overdue</span><br>{% endif %}{{ t.due_at|date:"M j, g:i A" }}</td>
+    <td>{{ t.get_kind_display }}</td>
+    <td><a href="{% url 'ops_request' t.request_id %}">#{{ t.request_id }} {{ t.request.service.name }}</a><br><span class="mute">{{ t.request.patient }}</span></td>
+    <td>{{ t.request.practice }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}<p class="mute">Nothing waiting.</p>{% endif %}
+{% endblock %}

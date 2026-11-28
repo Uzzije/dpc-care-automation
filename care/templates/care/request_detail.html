@@ -1,0 +1,60 @@
+{% extends "care/base.html" %}
+{% load humanize %}
+{% block title %}Request #{{ r.pk }}{% endblock %}
+{% block content %}
+<p class="mute"><a href="{% url 'request_list' %}">Requests</a> / #{{ r.pk }}</p>
+<h1>{{ r.service.name }} for {{ r.patient }}</h1>
+<p><span class="tag">{{ r.get_status_display }}</span> <span class="mute">CPT {{ r.service.code }} · {{ r.service.includes }}</span></p>
+
+{% if r.status == "options" %}
+  <h2>Cash options, cheapest first</h2>
+  {% if options %}
+  <p class="mute">{{ options|length }} options{% if median %}; the median is ${{ median|floatformat:2|intcomma }}{% endif %}. Hospital prices are the hospital's own charge; the doctor reading or performing may bill separately.</p>
+  <table>
+    <thead><tr><th>Provider</th><th>Where</th><th class="num">Cash price</th><th></th></tr></thead>
+    <tbody>
+    {% for o in options %}
+      <tr>
+        <td><b>{{ o.price.provider.name }}</b><br><span class="tag{% if o.price.looks_unusual %} warn{% endif %}">{{ o.note }}</span>
+          {% if o.price.provider.price_source_url %} <a class="mute" href="{{ o.price.provider.price_source_url }}">source</a>{% endif %}</td>
+        <td>{{ o.price.provider.borough }}<br><span class="mute">{{ o.price.provider.neighborhood }}</span></td>
+        <td class="num"><b>${{ o.price.amount|floatformat:2|intcomma }}</b>{% if o.price.list_price %}<br><span class="mute">list ${{ o.price.list_price|floatformat:0|intcomma }}</span>{% endif %}</td>
+        <td><form method="post" action="{% url 'request_choose' r.pk %}">{% csrf_token %}<input type="hidden" name="price_id" value="{{ o.price.pk }}"><button type="submit">Choose</button></form></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="mute">No cash prices for this service in the chosen boroughs. Widen the boroughs, or add your negotiated rate under Your rates.</p>
+  {% endif %}
+
+{% elif r.status == "estimate_received" %}
+  <h2>Estimate from {{ r.chosen_price.provider.name }}</h2>
+  <table>
+    <tr><th>Quoted price</th><td class="num">${{ r.quoted_amount|floatformat:2|intcomma }}</td></tr>
+    <tr><th>Estimate</th><td class="num"><b>${{ estimate.amount|floatformat:2|intcomma }}</b></td></tr>
+    {% if estimate.over_quote %}<tr><th>Over the quote</th><td class="num"><span class="tag warn">+${{ estimate.over_quote|floatformat:2|intcomma }}</span></td></tr>{% endif %}
+    <tr><th>Appointment</th><td class="num">{{ estimate.appointment_at|date:"D M j, g:i A"|default:"Not set yet" }}</td></tr>
+    <tr><th>In writing</th><td class="num">{{ estimate.in_writing|yesno:"Yes,No" }}</td></tr>
+  </table>
+  {% if estimate.notes %}<p class="mute">{{ estimate.notes }}</p>{% endif %}
+  <div class="row" style="margin-top:16px">
+    <form method="post" action="{% url 'request_approve' r.pk %}">{% csrf_token %}<button type="submit">Approve and text the patient</button></form>
+    <form method="post" action="{% url 'request_reject' r.pk %}" class="row">{% csrf_token %}<input name="reason" placeholder="Reason (optional)" style="width:220px"><button class="quiet" type="submit">Decline, pick another</button></form>
+  </div>
+
+{% elif r.chosen_price %}
+  <h2>{{ r.chosen_price.provider.name }}</h2>
+  <p>Quoted cash price: <b>${{ r.quoted_amount|floatformat:2|intcomma }}</b>.
+  {% if r.status == "to_send" %}We're sending your request now.{% elif r.status == "awaiting_reply" %}Waiting for the provider's slot and written estimate. If they don't reply within a day, we call.{% elif r.status == "booked" %}Booked, and the patient has been texted.{% endif %}</p>
+{% endif %}
+
+{% if events %}
+  <h2>History</h2>
+  <table>
+    {% for e in events %}
+      <tr><td class="mute" style="white-space:nowrap">{{ e.created_at|date:"M j, g:i A" }}</td><td>{{ e.get_channel_display }} · {{ e.get_direction_display }}{% if e.subject %}<br><b>{{ e.subject }}</b>{% endif %}<br>{{ e.body|linebreaksbr|truncatewords_html:60 }}</td></tr>
+    {% endfor %}
+  </table>
+{% endif %}
+{% endblock %}

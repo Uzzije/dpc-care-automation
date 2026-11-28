@@ -1,0 +1,23 @@
+{% extends "care/base.html" %}
+{% load humanize %}
+{% block content %}
+<div class="row" style="justify-content:space-between"><h1>Requests</h1><a class="btn" href="{% url 'request_new' %}">New request</a></div>
+{% if requests %}
+<table>
+  <thead><tr><th>Patient</th><th>Service</th><th>Provider</th><th>Status</th><th class="num">Quoted</th></tr></thead>
+  <tbody>
+  {% for r in requests %}
+    <tr>
+      <td><a href="{% url 'request_detail' r.pk %}">{{ r.patient }}</a></td>
+      <td>{{ r.service.name }}</td>
+      <td>{{ r.chosen_price.provider.name|default:"—" }}</td>
+      <td><span class="tag{% if r.status == 'estimate_received' %} warn{% endif %}">{{ r.get_status_display }}</span></td>
+      <td class="num">{% if r.quoted_amount %}${{ r.quoted_amount|floatformat:2|intcomma }}{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="mute">No requests yet. Start one when a patient needs imaging, labs, a specialist or a procedure.</p>
+{% endif %}
+{% endblock %}

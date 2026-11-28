@@ -1,0 +1,191 @@
+[
+ {
+  "ccn": "330009",
+  "name": "BronxCare Health System",
+  "borough": "Bronx",
+  "neighborhood": "Claremont",
+  "system": "BronxCare"
+ },
+ {
+  "ccn": "330014",
+  "name": "Jamaica Hospital Medical Center",
+  "borough": "Queens",
+  "neighborhood": "Jamaica",
+  "system": "MediSys"
+ },
+ {
+  "ccn": "330019",
+  "name": "Maimonides Midwood Community Hospital",
+  "borough": "Brooklyn",
+  "neighborhood": "Midwood",
+  "system": "Maimonides"
+ },
+ {
+  "ccn": "330024",
+  "name": "Mount Sinai Hospital",
+  "borough": "Manhattan",
+  "neighborhood": "East Harlem",
+  "system": "Mount Sinai"
+ },
+ {
+  "ccn": "330046",
+  "name": "Mount Sinai Morningside & West",
+  "borough": "Manhattan",
+  "neighborhood": "Morningside Heights / Hell's Kitchen",
+  "system": "Mount Sinai"
+ },
+ {
+  "ccn": "330056",
+  "name": "The Brooklyn Hospital Center",
+  "borough": "Brooklyn",
+  "neighborhood": "Fort Greene",
+  "system": "Independent"
+ },
+ {
+  "ccn": "330059",
+  "name": "Montefiore Medical Center",
+  "borough": "Bronx",
+  "neighborhood": "Norwood (Moses, Weiler, Wakefield, Westchester Sq.)",
+  "system": "Montefiore"
+ },
+ {
+  "ccn": "330080",
+  "name": "NYC Health + Hospitals/Lincoln",
+  "borough": "Bronx",
+  "neighborhood": "Mott Haven",
+  "system": "NYC Health + Hospitals"
+ },
+ {
+  "ccn": "330127",
+  "name": "NYC Health + Hospitals/Jacobi",
+  "borough": "Bronx",
+  "neighborhood": "Morris Park",
+  "system": "NYC Health + Hospitals"
+ },
+ {
+  "ccn": "330128",
+  "name": "NYC Health + Hospitals/Elmhurst",
+  "borough": "Queens",
+  "neighborhood": "Elmhurst",
+  "system": "NYC Health + Hospitals"
+ },
+ {
+  "ccn": "330154",
+  "name": "Memorial Sloan Kettering",
+  "borough": "Manhattan",
+  "neighborhood": "Upper East Side",
+  "system": "MSK"
+ },
+ {
+  "ccn": "330193",
+  "name": "Flushing Hospital Medical Center",
+  "borough": "Queens",
+  "neighborhood": "Flushing",
+  "system": "MediSys"
+ },
+ {
+  "ccn": "330194",
+  "name": "Maimonides Medical Center",
+  "borough": "Brooklyn",
+  "neighborhood": "Borough Park",
+  "system": "Maimonides"
+ },
+ {
+  "ccn": "330199",
+  "name": "NYC Health + Hospitals/Metropolitan",
+  "borough": "Manhattan",
+  "neighborhood": "East Harlem",
+  "system": "NYC Health + Hospitals"
+ },
+ {
+  "ccn": "330202",
+  "name": "NYC Health + Hospitals/Kings County",
+  "borough": "Brooklyn",
+  "neighborhood": "East Flatbush",
+  "system": "NYC Health + Hospitals"
+ },
+ {
+  "ccn": "330204",
+  "name": "NYC Health + Hospitals/Bellevue",
+  "borough": "Manhattan",
+  "neighborhood": "Kips Bay",
+  "system": "NYC Health + Hospitals"
+ },
+ {
+  "ccn": "330214",
+  "name": "NYU Langone Tisch Hospital",
+  "borough": "Manhattan",
+  "neighborhood": "Kips Bay",
+  "system": "NYU Langone"
+ },
+ {
+  "ccn": "330221",
+  "name": "Wyckoff Heights Medical Center",
+  "borough": "Brooklyn",
+  "neighborhood": "Bushwick",
+  "system": "Independent"
+ },
+ {
+  "ccn": "330231",
+  "name": "NYC Health + Hospitals/Queens",
+  "borough": "Queens",
+  "neighborhood": "Jamaica",
+  "system": "NYC Health + Hospitals"
+ },
+ {
+  "ccn": "330258",
+  "name": "Mount Sinai Queens",
+  "borough": "Queens",
+  "neighborhood": "Astoria",
+  "system": "Mount Sinai"
+ },
+ {
+  "ccn": "330270",
+  "name": "Hospital for Special Surgery",
+  "borough": "Manhattan",
+  "neighborhood": "Upper East Side",
+  "system": "HSS"
+ },
+ {
+  "ccn": "330306",
+  "name": "NYU Langone Hospital\u2014Brooklyn",
+  "borough": "Brooklyn",
+  "neighborhood": "Sunset Park",
+  "system": "NYU Langone"
+ },
+ {
+  "ccn": "330350",
+  "name": "SUNY Downstate University Hospital",
+  "borough": "Brooklyn",
+  "neighborhood": "East Flatbush",
+  "system": "SUNY"
+ },
+ {
+  "ccn": "330385",
+  "name": "NYC Health + Hospitals/North Central Bronx",
+  "borough": "Bronx",
+  "neighborhood": "Norwood",
+  "system": "NYC Health + Hospitals"
+ },
+ {
+  "ccn": "330396",
+  "name": "NYC Health + Hospitals/Woodhull",
+  "borough": "Brooklyn",
+  "neighborhood": "Bushwick",
+  "system": "NYC Health + Hospitals"
+ },
+ {
+  "ccn": "330397",
+  "name": "Interfaith Medical Center",
+  "borough": "Brooklyn",
+  "neighborhood": "Bedford-Stuyvesant",
+  "system": "One Brooklyn Health"
+ },
+ {
+  "ccn": "332345",
+  "name": "Kingsbrook Jewish Medical Center",
+  "borough": "Brooklyn",
+  "neighborhood": "East Flatbush",
+  "system": "One Brooklyn Health"
+ }
+]
