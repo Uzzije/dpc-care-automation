@@ -1,4 +1,5 @@
 """Data model for price-locked appointment requests from DPC practices."""
+import secrets
 from decimal import Decimal
 
 from django.conf import settings
@@ -113,6 +114,10 @@ class Price(models.Model):
         return f"{self.provider} · {self.service.code} · ${self.amount}"
 
 
+def new_reply_token() -> str:
+    return secrets.token_hex(4)
+
+
 class Request(models.Model):
     class Status(models.TextChoices):
         OPTIONS = "options", "Choosing a provider"
@@ -133,11 +138,21 @@ class Request(models.Model):
     status = models.CharField(max_length=30, choices=Status.choices, default=Status.OPTIONS)
     chosen_price = models.ForeignKey(Price, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     quoted_amount = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    reply_token = models.CharField(max_length=16, default=new_reply_token, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["-updated_at"]
+
+    @property
+    def tag(self) -> str:
+        """Put in every outbound subject so replies can be matched."""
+        return f"[REQ-{self.pk}]"
+
+    def reply_address(self) -> str:
+        domain = getattr(settings, "INBOUND_EMAIL_DOMAIN", "")
+        return f"req-{self.pk}-{self.reply_token}@{domain}" if domain else ""
 
     def __str__(self):
         return f"#{self.pk} {self.service.name} for {self.patient}"
@@ -159,12 +174,29 @@ class OutreachEvent(models.Model):
         IN = "in", "Inbound"
         DRAFT = "draft", "Draft, not sent"
 
+    class Purpose(models.TextChoices):
+        REQUEST = "request", "Appointment request"
+        FOLLOW_UP = "follow_up", "Follow-up"
+        REPLY = "reply", "Provider reply"
+        PATIENT_TEXT = "patient_text", "Text to patient"
+        NOTE = "note", "Note"
+
+    class Delivery(models.TextChoices):
+        NONE = "", "Not sent by the platform"
+        SENT = "sent", "Sent"
+        FAILED = "failed", "Failed"
+
     request = models.ForeignKey(Request, on_delete=models.CASCADE, related_name="events")
     channel = models.CharField(max_length=10, choices=Channel.choices)
     direction = models.CharField(max_length=10, choices=Direction.choices)
     to = models.CharField(max_length=200, blank=True)
     subject = models.CharField(max_length=300, blank=True)
     body = models.TextField()
+    purpose = models.CharField(max_length=20, choices=Purpose.choices, default=Purpose.NOTE)
+    delivery = models.CharField(max_length=10, choices=Delivery.choices, default="", blank=True)
+    external_id = models.CharField(max_length=200, blank=True)
+    error = models.TextField(blank=True)
+    attachment = models.FileField(upload_to="messages/", blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -199,8 +231,12 @@ class Task(models.Model):
         SEND = "send", "Review and send the request"
         FOLLOW_UP = "follow_up", "Call the provider"
         CHECK_ESTIMATE = "check_estimate", "Check the estimate"
+        CHECK_REPLY = "check_reply", "Confirm what the provider replied"
+        MATCH_REPLY = "match_reply", "Match an unmatched reply"
+        REACH_PATIENT = "reach_patient", "Booking text failed: reach the patient"
 
-    request = models.ForeignKey(Request, on_delete=models.CASCADE, related_name="tasks")
+    request = models.ForeignKey(Request, on_delete=models.CASCADE, related_name="tasks", null=True, blank=True)
+    inbound = models.ForeignKey("InboundMessage", on_delete=models.CASCADE, null=True, blank=True, related_name="tasks")
     kind = models.CharField(max_length=20, choices=Kind.choices)
     due_at = models.DateTimeField()
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
@@ -225,3 +261,26 @@ class AuditLog(models.Model):
 
     class Meta:
         ordering = ["-at"]
+
+
+class InboundMessage(models.Model):
+    """Every email or fax that arrives, matched to a request when possible.
+    `reading` holds the AI's structured reading of it, for a person to confirm."""
+
+    channel = models.CharField(max_length=10, choices=OutreachEvent.Channel.choices)
+    request = models.ForeignKey(Request, on_delete=models.SET_NULL, null=True, blank=True, related_name="inbound")
+    sender = models.CharField(max_length=200, blank=True)
+    recipient = models.CharField(max_length=200, blank=True)
+    subject = models.CharField(max_length=300, blank=True)
+    body = models.TextField(blank=True)
+    attachment = models.FileField(upload_to="inbound/", blank=True)
+    matched_by = models.CharField(max_length=40, blank=True)
+    reading = models.JSONField(null=True, blank=True)
+    reading_error = models.TextField(blank=True)
+    received_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-received_at"]
+
+    def __str__(self):
+        return f"{self.get_channel_display()} from {self.sender} at {self.received_at:%b %d %H:%M}"

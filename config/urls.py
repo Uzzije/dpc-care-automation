@@ -23,6 +23,9 @@ urlpatterns = [
     path("rates/", views.rates, name="rates"),
     path("ops/", views.ops_queue, name="ops_queue"),
     path("ops/requests/<int:pk>/", views.ops_request, name="ops_request"),
+    path("ops/inbound/<int:pk>/", views.ops_inbound, name="ops_inbound"),
+    path("hooks/inbound/email/", views.inbound_email, name="inbound_email"),
+    path("hooks/inbound/fax/", views.inbound_fax, name="inbound_fax"),
 ]
 
 if settings.DEBUG:

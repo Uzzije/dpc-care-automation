@@ -9,27 +9,47 @@
 
 {% if r.status == "to_send" and draft %}
   <h2>1. Review and send the request</h2>
-  <p class="mute">Check it, send it by fax or email from the practice's name, then mark it sent.</p>
-  <pre>{{ draft.subject }}
-
-{{ draft.body }}</pre>
-  <form method="post" class="grid">{% csrf_token %}<input type="hidden" name="action" value="sent">
-    <div><label for="channel">Sent by</label><select id="channel" name="channel">{% for v, l in channels %}{% if v == "fax" or v == "email" %}<option value="{{ v }}" {% if v == draft.channel %}selected{% endif %}>{{ l }}</option>{% endif %}{% endfor %}</select></div>
-    <div><label for="to">Sent to (fax number or email)</label><input id="to" name="to" value="{{ draft.to }}" required></div>
-    <div style="align-self:end"><button type="submit">Mark sent</button></div>
+  {% if draft.error %}<p class="msg error">Last attempt failed: {{ draft.error }}</p>{% endif %}
+  {% with p=r.chosen_price.provider %}
+  <p class="mute">On file for {{ p.name }}: fax {{ p.fax|default:"none" }} · email {{ p.email|default:"none" }} · scheduling {{ p.scheduling_phone|default:"none" }}</p>
+  {% endwith %}
+  <form method="post">{% csrf_token %}
+    <div class="grid">
+      <div><label for="channel">Send by</label><select id="channel" name="channel"><option value="fax" {% if draft.channel == "fax" %}selected{% endif %}>Fax</option><option value="email" {% if draft.channel == "email" %}selected{% endif %}>Email</option></select></div>
+      <div><label for="to">To (fax number or email)</label><input id="to" name="to" value="{{ draft.to }}" required></div>
+    </div>
+    <label for="subject">Subject</label><input id="subject" name="subject" value="{{ draft.subject }}">
+    <label for="body">Message</label><textarea id="body" name="body" rows="16">{{ draft.body }}</textarea>
+    <div class="row" style="margin-top:12px">
+      <button type="submit" name="action" value="send">Send now</button>
+      <button class="quiet" type="submit" name="action" value="sent">I sent it myself</button>
+    </div>
   </form>
 {% endif %}
 
 {% if r.status == "awaiting_reply" %}
-  <h2>2. Log the provider's reply</h2>
+  <h2>2. Confirm the provider's reply</h2>
+  {% if latest %}
+    <p><b>Latest reply</b> <span class="mute">{{ latest.get_channel_display }} from {{ latest.sender }}, {{ latest.received_at|date:"M j, g:i A" }}{% if latest.attachment %} · <a href="{{ latest.attachment.url }}">attachment</a>{% endif %}</span></p>
+    {% if reading %}
+      <p class="msg"><b>AI reading: {{ reading.outcome|cut:"_"|capfirst }}.</b> {{ reading.summary }}
+      {% if reading.decline_reason %}<br>Reason: {{ reading.decline_reason }}{% endif %}
+      <br><span class="mute">Check it against the message before saving.</span></p>
+    {% elif latest.reading_error %}<p class="msg warning">The AI couldn't read this reply; read it below.</p>{% endif %}
+    <pre>{{ latest.body|default:"(no text; see the attachment)"|truncatechars:4000 }}</pre>
+  {% else %}
+    <p class="mute">No reply yet. Replies by email or fax to this request show up here.</p>
+  {% endif %}
   <form method="post" enctype="multipart/form-data" class="grid">{% csrf_token %}<input type="hidden" name="action" value="estimate">
-    <div><label for="amount">Estimate amount ($)</label><input id="amount" name="amount" inputmode="decimal" required></div>
-    <div><label for="appointment_at">Appointment</label><input id="appointment_at" name="appointment_at" type="datetime-local"></div>
+    <div><label for="amount">Estimate amount ($)</label><input id="amount" name="amount" inputmode="decimal" value="{{ prefill.amount }}" required></div>
+    <div><label for="appointment_at">Appointment</label><input id="appointment_at" name="appointment_at" type="datetime-local" value="{{ prefill.appointment_at }}"></div>
     <div><label for="document">Estimate document</label><input id="document" name="document" type="file" accept=".pdf,image/*"></div>
-    <div class="checks" style="align-self:end"><label><input type="checkbox" name="in_writing" checked>Received in writing</label></div>
-    <div style="grid-column:1/-1"><label for="notes">Notes (other providers' fees, conditions)</label><textarea id="notes" name="notes" rows="2"></textarea></div>
+    <div class="checks" style="align-self:end"><label><input type="checkbox" name="in_writing" {% if not reading or prefill.in_writing %}checked{% endif %}>Received in writing</label></div>
+    <div style="grid-column:1/-1"><label for="notes">Notes (other providers' fees, conditions)</label><textarea id="notes" name="notes" rows="2">{{ prefill.notes }}</textarea></div>
     <div><button type="submit">Save estimate</button></div>
   </form>
+  <h2>Or the provider declined</h2>
+  <form method="post" class="row">{% csrf_token %}<input type="hidden" name="action" value="declined"><input name="reason" value="{{ reading.decline_reason|default:'' }}" placeholder="Won't honor the published cash price" required style="flex:1;min-width:240px"><button class="quiet" type="submit">Mark declined</button></form>
   <h2>Log a call</h2>
   <form method="post" class="row">{% csrf_token %}<input type="hidden" name="action" value="call_note"><input name="note" placeholder="Spoke to scheduling; they'll fax the estimate today" required style="flex:1;min-width:240px"><button class="quiet" type="submit">Save call</button></form>
 {% endif %}
@@ -40,5 +60,5 @@
 <table>{% for t in tasks %}<tr><td>{{ t.get_kind_display }}</td><td class="mute">{% if t.done_at %}Done {{ t.done_at|date:"M j, g:i A" }}: {{ t.outcome }}{% else %}Due {{ t.due_at|date:"M j, g:i A" }}{% endif %}</td></tr>{% endfor %}</table>
 
 {% if events %}<h2>History</h2>
-<table>{% for e in events %}<tr><td class="mute" style="white-space:nowrap">{{ e.created_at|date:"M j, g:i A" }}</td><td>{{ e.get_channel_display }} · {{ e.get_direction_display }}{% if e.to %} → {{ e.to }}{% endif %}<br>{{ e.body|linebreaksbr }}</td></tr>{% endfor %}</table>{% endif %}
+<table>{% for e in events %}<tr><td class="mute" style="white-space:nowrap">{{ e.created_at|date:"M j, g:i A" }}</td><td>{{ e.get_purpose_display }} · {{ e.get_channel_display }} · {{ e.get_direction_display }}{% if e.to %} · {{ e.to }}{% endif %}{% if e.delivery == "failed" %} <span class="tag warn">Failed: {{ e.error }}</span>{% elif e.delivery == "sent" %} <span class="tag">Delivered to vendor</span>{% endif %}<br>{{ e.body|linebreaksbr|truncatewords_html:80 }}</td></tr>{% endfor %}</table>{% endif %}
 {% endblock %}

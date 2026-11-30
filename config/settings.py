@@ -87,3 +87,33 @@ CSRF_COOKIE_SECURE = not DEBUG
 
 # How long a provider has to reply before the team is asked to call (hours).
 FOLLOW_UP_AFTER_HOURS = int(os.environ.get("FOLLOW_UP_AFTER_HOURS", "24"))
+
+# ---------- Outbound messages ----------
+CHANNEL_BACKENDS = {
+    "email": os.environ.get("EMAIL_CHANNEL_BACKEND", "care.channels.EmailBackend"),
+    "fax": os.environ.get("FAX_CHANNEL_BACKEND", "care.channels.ConsoleFaxBackend"),
+    "sms": os.environ.get("SMS_CHANNEL_BACKEND", "care.channels.ConsoleSmsBackend"),
+}
+EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "requests@localhost")
+
+# Replies go to req-<id>-<token>@INBOUND_EMAIL_DOMAIN; your provider's inbound
+# parse posts them to /hooks/inbound/email/ signed with INBOUND_WEBHOOK_SECRET.
+INBOUND_EMAIL_DOMAIN = os.environ.get("INBOUND_EMAIL_DOMAIN", "")
+INBOUND_WEBHOOK_SECRET = os.environ.get("INBOUND_WEBHOOK_SECRET", "")
+
+# Send one automatic reminder email when a provider hasn't replied.
+AUTO_FOLLOW_UP = os.environ.get("AUTO_FOLLOW_UP", "0") == "1"
+
+# ---------- AI agent ----------
+# e.g. LLM_MODEL=anthropic:claude-sonnet-5-5 with ANTHROPIC_API_KEY set. Blank turns the agent off.
+LLM_MODEL = os.environ.get("LLM_MODEL", "")
+# Provider replies contain patient data. Only allow the agent to read them once
+# the model provider has signed a BAA with you.
+LLM_PHI_ALLOWED = os.environ.get("LLM_PHI_ALLOWED", "0") == "1"
+os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")

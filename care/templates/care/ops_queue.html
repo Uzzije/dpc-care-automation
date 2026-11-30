@@ -5,13 +5,18 @@
 <p class="mute">Open jobs, soonest due first.</p>
 {% if tasks %}
 <table>
-  <thead><tr><th>Due</th><th>Job</th><th>Request</th><th>Practice</th></tr></thead>
+  <thead><tr><th>Due</th><th>Job</th><th>About</th><th>Practice</th></tr></thead>
   {% for t in tasks %}
   <tr>
     <td style="white-space:nowrap">{% if t.due_at < now %}<span class="tag warn">Overdue</span><br>{% endif %}{{ t.due_at|date:"M j, g:i A" }}</td>
     <td>{{ t.get_kind_display }}</td>
-    <td><a href="{% url 'ops_request' t.request_id %}">#{{ t.request_id }} {{ t.request.service.name }}</a><br><span class="mute">{{ t.request.patient }}</span></td>
-    <td>{{ t.request.practice }}</td>
+    {% if t.request %}
+      <td><a href="{% url 'ops_request' t.request_id %}">#{{ t.request_id }} {{ t.request.service.name }}</a><br><span class="mute">{{ t.request.patient }}</span></td>
+      <td>{{ t.request.practice }}</td>
+    {% else %}
+      <td><a href="{% url 'ops_inbound' t.inbound_id %}">{{ t.inbound }}</a><br><span class="mute">{{ t.inbound.subject|truncatechars:60 }}</span></td>
+      <td class="mute">Unmatched</td>
+    {% endif %}
   </tr>
   {% endfor %}
 </table>

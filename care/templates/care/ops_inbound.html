@@ -1,0 +1,20 @@
+{% extends "care/base.html" %}
+{% block title %}Unmatched reply{% endblock %}
+{% block content %}
+<p class="mute"><a href="{% url 'ops_queue' %}">Ops queue</a> / reply</p>
+<h1>{% if msg.request %}Reply to request #{{ msg.request_id }}{% else %}Unmatched reply{% endif %}</h1>
+<p class="mute">{{ msg.get_channel_display }} from {{ msg.sender|default:"unknown sender" }} to {{ msg.recipient|default:"—" }}, {{ msg.received_at|date:"M j, g:i A" }}{% if msg.attachment %} · <a href="{{ msg.attachment.url }}">attachment</a>{% endif %}</p>
+{% if msg.subject %}<p><b>{{ msg.subject }}</b></p>{% endif %}
+<pre>{{ msg.body|default:"(no text; see the attachment)"|truncatechars:6000 }}</pre>
+
+{% if not msg.request %}
+<h2>Match it to a request</h2>
+<form method="post" class="row">{% csrf_token %}
+  <select name="request_id" required style="flex:1;min-width:260px">
+    <option value="">Pick a request waiting for a reply</option>
+    {% for r in waiting %}<option value="{{ r.pk }}">#{{ r.pk }} {{ r.service.name }} · {{ r.patient }} · {{ r.chosen_price.provider.name }}</option>{% endfor %}
+  </select>
+  <button type="submit">Match</button>
+</form>
+{% endif %}
+{% endblock %}

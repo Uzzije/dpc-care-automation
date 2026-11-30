@@ -1,17 +1,19 @@
 """Server-rendered screens: the DPC's request pages and the team's ops console."""
+import json
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponseForbidden
+from django.http import HttpResponseBadRequest, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
-from . import workflow
-from .models import OutreachEvent, Patient, Price, Provider, Request, Service, Task
+from . import inbound, workflow
+from .models import InboundMessage, OutreachEvent, Patient, Price, Provider, Request, Service, Task
 from .rates import import_rates
 
 BOROUGHS = ["Bronx", "Brooklyn", "Manhattan", "Queens", "Staten Island"]
@@ -137,19 +139,43 @@ def rates(request):
 
 @staff_member_required
 def ops_queue(request):
-    tasks = Task.objects.filter(done_at__isnull=True).select_related("request__patient", "request__service", "request__practice").order_by("due_at")
+    tasks = Task.objects.filter(done_at__isnull=True).select_related("request__patient", "request__service", "request__practice", "inbound").order_by("due_at")
     return render(request, "care/ops_queue.html", {"tasks": tasks, "now": timezone.now()})
+
+
+def _estimate_prefill(reading: dict | None) -> dict:
+    if not reading:
+        return {}
+    appt = reading.get("appointment_at") or ""
+    notes = []
+    if reading.get("other_billers"):
+        notes.append("Others billing separately: " + "; ".join(reading["other_billers"]))
+    if reading.get("requested_from_us"):
+        notes.append("They asked for: " + "; ".join(reading["requested_from_us"]))
+    return {
+        "amount": reading.get("estimate_amount") or "",
+        "appointment_at": appt[:16],
+        "in_writing": reading.get("estimate_in_writing", False),
+        "notes": " ".join(notes),
+    }
 
 
 @staff_member_required
 def ops_request(request, pk):
     r = get_object_or_404(Request.objects.select_related("practice", "patient", "service", "chosen_price__provider"), pk=pk)
     if request.method == "POST":
+        action = request.POST.get("action")
         try:
-            if request.POST.get("action") == "sent":
+            if action == "send":
+                workflow.send_request(
+                    r, request.user, channel=request.POST.get("channel", ""), to=request.POST.get("to", ""),
+                    subject=request.POST.get("subject"), body=request.POST.get("body"),
+                )
+                messages.success(request, "Sent. A follow-up job is scheduled if there's no reply.")
+            elif action == "sent":
                 workflow.mark_sent(r, request.user, channel=request.POST.get("channel"), to=request.POST.get("to", ""))
-                messages.success(request, "Marked sent. A follow-up call is scheduled if there's no reply.")
-            elif request.POST.get("action") == "estimate":
+                messages.success(request, "Marked sent. A follow-up job is scheduled if there's no reply.")
+            elif action == "estimate":
                 when = request.POST.get("appointment_at")
                 appt = timezone.make_aware(datetime.strptime(when, "%Y-%m-%dT%H:%M")) if when else None
                 workflow.log_estimate(
@@ -158,17 +184,67 @@ def ops_request(request, pk):
                     document=request.FILES.get("document"),
                 )
                 messages.success(request, "Estimate logged. The practice can now approve it.")
-            elif request.POST.get("action") == "call_note":
+            elif action == "declined":
+                workflow.provider_declined(r, request.user, request.POST.get("reason") or "No reason given")
+                messages.success(request, "Marked declined. The practice will pick another provider.")
+            elif action == "call_note":
                 OutreachEvent.objects.create(
                     request=r, channel=OutreachEvent.Channel.PHONE, direction=OutreachEvent.Direction.OUT,
                     body=request.POST.get("note", ""), created_by=request.user,
                 )
                 messages.success(request, "Call logged.")
         except (workflow.WorkflowError, InvalidOperation, KeyError, ValueError) as e:
-            messages.error(request, f"Not saved: {e}")
+            messages.error(request, str(e) if isinstance(e, workflow.WorkflowError) else f"Not saved: {e}")
         return redirect("ops_request", r.pk)
+    latest = r.inbound.first()
     return render(request, "care/ops_request.html", {
         "r": r, "draft": r.events.filter(direction=OutreachEvent.Direction.DRAFT).last(),
         "events": r.events.exclude(direction=OutreachEvent.Direction.DRAFT), "tasks": r.tasks.all(),
-        "estimate": r.estimates.first(), "channels": OutreachEvent.Channel.choices,
+        "estimate": r.estimates.first(), "latest": latest,
+        "reading": latest.reading if latest else None, "prefill": _estimate_prefill(latest.reading if latest else None),
     })
+
+
+@staff_member_required
+def ops_inbound(request, pk):
+    msg = get_object_or_404(InboundMessage, pk=pk)
+    if request.method == "POST":
+        target = Request.objects.filter(pk=request.POST.get("request_id") or 0).first()
+        if target is None:
+            messages.error(request, "No request with that number.")
+        else:
+            inbound.assign(msg, target, request.user)
+            messages.success(request, f"Matched to request #{target.pk}.")
+            return redirect("ops_request", target.pk)
+    waiting = Request.objects.filter(status=Request.Status.AWAITING_REPLY).select_related("patient", "service", "chosen_price__provider")
+    return render(request, "care/ops_inbound.html", {"msg": msg, "waiting": waiting})
+
+
+# ---------- Inbound webhooks ----------
+
+def _inbound_hook(request, channel):
+    if request.method != "POST":
+        return HttpResponseBadRequest("POST only")
+    if not inbound.valid_signature(request.body, request.headers.get("X-Signature", "")):
+        return HttpResponseForbidden("Bad signature")
+    try:
+        data = json.loads(request.body)
+    except ValueError:
+        return HttpResponseBadRequest("Body must be JSON")
+    att = (data.get("attachments") or [{}])[0]
+    msg = inbound.receive(
+        channel=channel, sender=str(data.get("from", "")), recipient=str(data.get("to", "")),
+        subject=str(data.get("subject", "")), body=str(data.get("text", "")),
+        attachment_name=str(att.get("filename", "")), attachment_b64=str(att.get("content_b64", "")),
+    )
+    return JsonResponse({"id": msg.pk, "request": msg.request_id, "matched_by": msg.matched_by}, status=201)
+
+
+@csrf_exempt
+def inbound_email(request):
+    return _inbound_hook(request, OutreachEvent.Channel.EMAIL)
+
+
+@csrf_exempt
+def inbound_fax(request):
+    return _inbound_hook(request, OutreachEvent.Channel.FAX)

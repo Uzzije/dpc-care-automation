@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import AuditLog, Estimate, OutreachEvent, Patient, Practice, Price, Provider, Request, Service, StaffProfile, Task
+from .models import AuditLog, Estimate, InboundMessage, OutreachEvent, Patient, Practice, Price, Provider, Request, Service, StaffProfile, Task
 
 
 @admin.register(Practice)
@@ -72,3 +72,10 @@ class AuditLogAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(InboundMessage)
+class InboundMessageAdmin(admin.ModelAdmin):
+    list_display = ["received_at", "channel", "sender", "subject", "request", "matched_by"]
+    list_filter = ["channel", "matched_by"]
+    search_fields = ["sender", "subject", "body"]

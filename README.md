@@ -5,9 +5,9 @@ cash price. The platform ranks cash options, drafts a request that cites the
 provider's own published price, and tracks it until the provider confirms a
 slot with a written Good Faith Estimate. Then the patient gets a text.
 
-This is the first slice of the MVP build plan: request flow, price options,
-team ops console. AI drafting and parsing, real fax, email and SMS sending,
-and payments come later.
+Built so far: the request flow, price options, the team's ops console, real
+sending by email and fax, inbound replies matched to their requests, and an
+AI agent that reads replies and pre-fills the ops form for a person to confirm.
 
 ## How a request moves
 
@@ -21,9 +21,10 @@ options → to_send → awaiting_reply → estimate_received → booked
 | --- | --- | --- |
 | Describe the need, pick the matching service, enter the patient | DPC | `/requests/new/` |
 | Compare cash options, cheapest first, and choose one | DPC | `/requests/<id>/` |
-| Review the drafted request, send it by fax or email, mark it sent | Team | `/ops/` |
-| No reply within 24 hours: call the provider (job appears in the queue) | Team | `/ops/` |
-| Log the slot and the estimate | Team | `/ops/requests/<id>/` |
+| Review and edit the drafted request, then **Send now** (or mark it sent by hand) | Team | `/ops/` |
+| Reply arrives by email or fax, is matched to the request, and the agent reads it | Platform | `/hooks/inbound/...` |
+| Confirm the pre-filled slot and estimate, or mark the provider declined | Team | `/ops/requests/<id>/` |
+| No reply within 24 hours: one reminder email (optional) and a call job | Platform, team | `send_followups` |
 | Approve, which texts the patient, or decline and pick another | DPC | `/requests/<id>/` |
 
 The rules for each step are in `care/workflow.py`. The web pages, the API and
@@ -64,6 +65,46 @@ Run the tests with `python manage.py test care`.
 - **API:** Django Ninja at `/api/docs`. Session login; ops endpoints need a team
   account.
 
+## Sending and replies
+
+Requests go out through swappable backends (`care/channels.py`):
+
+- **Email** uses Django's email settings, so any SMTP or API provider works.
+  Each request goes from your address, shows the practice's name, and asks for
+  replies at `req-<id>-<token>@INBOUND_EMAIL_DOMAIN`.
+- **Fax and text** log to the console until you add an adapter for your vendor:
+  a class with one `send(msg) -> vendor_id` method, set in `FAX_CHANNEL_BACKEND`
+  or `SMS_CHANNEL_BACKEND`.
+
+Your email and fax vendors' inbound hooks post JSON to `/hooks/inbound/email/`
+or `/hooks/inbound/fax/`. The JSON has `from`, `to`, `subject` and `text`, plus
+an optional `attachments: [{filename, content_b64}]`. Each post is signed with an
+`X-Signature` header: the hex HMAC-SHA256 of the raw body using
+`INBOUND_WEBHOOK_SECRET`. Most vendors need a small relay to put their payload
+into this shape.
+
+Replies are matched by reply address, then by the `[REQ-<id>]` tag, then (for
+faxes) by the sender's number. Anything unmatched becomes a job to match by hand.
+
+Run `python manage.py send_followups` hourly (cron or a scheduler). With
+`AUTO_FOLLOW_UP=1` it sends one reminder email to providers that haven't replied.
+
+## The AI agent
+
+`care/agents.py` uses PydanticAI. The agent only proposes: a person confirms
+before any request changes.
+
+- **Reading replies:** turns a reply into outcome, slot, estimate, whether it's
+  in writing, other providers who will bill, and what they asked for, which
+  pre-fills the ops form. It needs `LLM_MODEL` and `LLM_PHI_ALLOWED=1`. Replies
+  contain patient data, so turn that on only once your model provider has
+  signed a BAA.
+- **Matching services:** when keyword matching finds nothing, the agent picks
+  from the service list. It needs `LLM_MODEL` only.
+
+If the model fails, the error is saved and the team reads the reply
+themselves. The tests use PydanticAI's fake models, so no API key is needed.
+
 ## Settings
 
 | Variable | Default | Notes |
@@ -72,16 +113,23 @@ Run the tests with `python manage.py test care`.
 | `DJANGO_SECRET_KEY` | dev key | Required in production |
 | `DJANGO_DEBUG` | `1` | Set `0` in production; turns on secure cookies |
 | `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated |
-| `FOLLOW_UP_AFTER_HOURS` | `24` | When the call-the-provider job is due |
+| `FOLLOW_UP_AFTER_HOURS` | `24` | When the call job and reminder are due |
+| `EMAIL_BACKEND`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | console | Django email settings for sending |
+| `DEFAULT_FROM_EMAIL` | `requests@localhost` | The address requests are sent from |
+| `INBOUND_EMAIL_DOMAIN` | blank | Domain for per-request reply addresses |
+| `INBOUND_WEBHOOK_SECRET` | blank | Webhooks are refused until this is set |
+| `FAX_CHANNEL_BACKEND`, `SMS_CHANNEL_BACKEND` | console | Dotted paths to your vendor adapters |
+| `AUTO_FOLLOW_UP` | `0` | `1` sends one reminder email |
+| `LLM_MODEL` | blank | For example `anthropic:claude-sonnet-5-5`, with `ANTHROPIC_API_KEY` |
+| `LLM_PHI_ALLOWED` | `0` | `1` lets the agent read replies. Only with a BAA |
 
 ## Not built yet
 
 - Hospital scheduling contacts. The price files have no fax numbers or emails,
   so the team enters the recipient when sending. A contacts list for the 27
   hospitals is a one-time research job.
-- Sending for real. Fax, email and SMS are recorded but not delivered; add
-  providers that sign a BAA before using real patient data.
-- An AI agent to draft letters and read replies (PydanticAI, behind
-  `draft_request_letter` and `log_estimate`).
+- Fax and SMS vendor adapters, and a relay from your email vendor's inbound
+  hook. Choose vendors that sign a BAA.
+- Reading text from faxed images (OCR) before the agent sees them.
 - Sign-in by emailed link with a second step, cancellations and moved
   appointments, bill checking, payments, and Hint or Atlas.md integration.
