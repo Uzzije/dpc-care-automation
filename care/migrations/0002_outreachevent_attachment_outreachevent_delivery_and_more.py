@@ -11,6 +11,10 @@ def fresh_tokens(apps, schema_editor):
     for r in Request.objects.all():
         r.reply_token = secrets.token_hex(4)
         r.save(update_fields=['reply_token'])
+    # Requests drafted before this migration: label them as requests, not notes.
+    OutreachEvent = apps.get_model('care', 'OutreachEvent')
+    OutreachEvent.objects.filter(subject__contains='Self-pay appointment request').update(purpose='request')
+    OutreachEvent.objects.filter(channel='sms', direction='out').update(purpose='patient_text')
 
 
 

@@ -304,7 +304,7 @@ def log_estimate(request: Request, user, *, amount: Decimal, appointment_at=None
     request.save()
     OutreachEvent.objects.create(
         request=request, channel=OutreachEvent.Channel.NOTE, direction=OutreachEvent.Direction.IN,
-        purpose=OutreachEvent.Purpose.NOTE, body=f"Estimate logged: ${amount:,.2f}" + (f", appointment {appointment_at:%b %d at %I:%M %p}" if appointment_at else ""),
+        purpose=OutreachEvent.Purpose.NOTE, body=f"Estimate logged: ${amount:,.2f}" + (f", appointment {timezone.localtime(appointment_at):%b %d at %I:%M %p}" if appointment_at else ""),
         created_by=user,
     )
     return estimate
