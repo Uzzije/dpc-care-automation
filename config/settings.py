@@ -10,9 +10,21 @@ import dj_database_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-only-insecure-key-change-me")
-DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
+ON_VERCEL = bool(os.environ.get("VERCEL"))
+
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
+if not SECRET_KEY:
+    if ON_VERCEL:
+        raise RuntimeError("Set DJANGO_SECRET_KEY in the Vercel project's environment variables.")
+    SECRET_KEY = "dev-only-insecure-key-change-me"
+DEBUG = os.environ.get("DJANGO_DEBUG", "0" if ON_VERCEL else "1") == "1"
 ALLOWED_HOSTS = [h for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h]
+if ON_VERCEL:
+    ALLOWED_HOSTS.append(".vercel.app")
+    for var in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL"):
+        if os.environ.get(var):
+            ALLOWED_HOSTS.append(os.environ[var])
+CSRF_TRUSTED_ORIGINS = [f"https://{h.lstrip('.')}" if not h.startswith(".") else f"https://*{h}" for h in ALLOWED_HOSTS if h not in ("localhost", "127.0.0.1")]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -55,9 +67,13 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
+# Vercel's Neon integration sets DATABASE_URL (POSTGRES_URL on some setups).
+_db_url = os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL") or f"sqlite:///{BASE_DIR / 'db.sqlite3'}"
 DATABASES = {
-    "default": dj_database_url.config(
-        default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}", conn_max_age=600
+    "default": dj_database_url.parse(
+        _db_url,
+        conn_max_age=0 if ON_VERCEL else 600,  # serverless: don't hold connections between requests
+        ssl_require=_db_url.startswith("postgres") and "localhost" not in _db_url,
     )
 }
 
@@ -73,8 +89,21 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"  # Vercel runs collectstatic and serves these from its CDN
 MEDIA_ROOT = BASE_DIR / "media"
 MEDIA_URL = "/media/"
+
+# Uploads (signed orders, estimates, faxes) contain patient data. Serverless hosts
+# have no lasting disk, so on Vercel they're stored in the database and served
+# only to signed-in users allowed to see them. FILE_STORAGE=db forces this locally.
+if ON_VERCEL or os.environ.get("FILE_STORAGE") == "db":
+    STORAGES = {
+        "default": {"BACKEND": "care.storage.DatabaseStorage"},
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    }
+
+# Vercel calls /cron/followups/ with "Authorization: Bearer <CRON_SECRET>".
+CRON_SECRET = os.environ.get("CRON_SECRET", "")
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 LOGIN_URL = "/accounts/login/"
@@ -84,6 +113,10 @@ LOGIN_REDIRECT_URL = "/requests/"
 SESSION_COOKIE_AGE = 60 * 60 * 8
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
+if ON_VERCEL:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = True
+    SECURE_HSTS_SECONDS = 60 * 60 * 24 * 30
 
 # How long a provider has to reply before the team is asked to call (hours).
 FOLLOW_UP_AFTER_HOURS = int(os.environ.get("FOLLOW_UP_AFTER_HOURS", "24"))

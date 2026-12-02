@@ -26,6 +26,8 @@ urlpatterns = [
     path("ops/inbound/<int:pk>/", views.ops_inbound, name="ops_inbound"),
     path("hooks/inbound/email/", views.inbound_email, name="inbound_email"),
     path("hooks/inbound/fax/", views.inbound_fax, name="inbound_fax"),
+    path("files/<path:name>", views.stored_file, name="stored_file"),
+    path("cron/followups/", views.cron_followups, name="cron_followups"),
 ]
 
 if settings.DEBUG:

@@ -423,3 +423,62 @@ class ProviderContactTests(TestCase):
             self.assertRegex(row["estimate_phone"], r"^\d{3}-\d{3}-\d{4}$", row["hospital"])
             self.assertTrue(row["source_url"].startswith("https://"), row["hospital"])
             self.assertIn(row["line_type"], dict(Provider.LINE_TYPES), row["hospital"])
+
+
+from django.core.files.base import ContentFile  # noqa: E402
+from django.test import override_settings  # noqa: E402
+
+from .models import StoredFile  # noqa: E402
+from .storage import DatabaseStorage  # noqa: E402
+
+
+class DatabaseFileTests(Base):
+    """Uploads stored in the database are only served to people allowed to see them."""
+
+    def setUp(self):
+        storage = DatabaseStorage()
+        self.req = workflow.create_request(practice=self.practice, user=self.doctor, patient=self.patient, service=self.mri)
+        self.req.order_document.storage = storage
+        self.req.order_document.save("order.pdf", ContentFile(b"%PDF-1.4 order", name="order.pdf"))
+        self.name = self.req.order_document.name
+        self.url = storage.url(self.name)
+
+    def get_as(self, user):
+        self.client.force_login(user)
+        return self.client.get(self.url)
+
+    def test_saved_in_database(self):
+        row = StoredFile.objects.get(name=self.name)
+        self.assertEqual(bytes(row.content), b"%PDF-1.4 order")
+        self.assertEqual(row.content_type, "application/pdf")
+
+    def test_own_practice_and_care_team_can_open(self):
+        for user in (self.doctor, self.ops):
+            r = self.get_as(user)
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.content, b"%PDF-1.4 order")
+            self.assertIn("no-store", r["Cache-Control"])
+
+    def test_other_practice_and_anonymous_cannot(self):
+        self.assertEqual(self.get_as(self.outsider).status_code, 404)
+        self.client.logout()
+        self.assertEqual(self.client.get(self.url).status_code, 302)  # to login
+
+    def test_orphan_file_not_served(self):
+        DatabaseStorage().save("orders/stray.pdf", ContentFile(b"x"))
+        self.client.force_login(self.ops)
+        self.assertEqual(self.client.get("/files/orders/stray.pdf").status_code, 404)
+
+
+class CronTests(Base):
+    @override_settings(CRON_SECRET="s3cret", AUTO_FOLLOW_UP=False)
+    def test_needs_secret(self):
+        self.assertEqual(self.client.get("/cron/followups/").status_code, 403)
+        self.assertEqual(self.client.get("/cron/followups/", HTTP_AUTHORIZATION="Bearer nope").status_code, 403)
+        r = self.client.get("/cron/followups/", HTTP_AUTHORIZATION="Bearer s3cret")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("AUTO_FOLLOW_UP is off", r.json()["result"])
+
+    @override_settings(CRON_SECRET="")
+    def test_disabled_without_secret(self):
+        self.assertEqual(self.client.get("/cron/followups/", HTTP_AUTHORIZATION="Bearer ").status_code, 403)

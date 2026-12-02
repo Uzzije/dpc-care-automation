@@ -1,19 +1,23 @@
 """Server-rendered screens: the DPC's request pages and the team's ops console."""
+import hmac
+import io
 import json
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponseBadRequest, HttpResponseForbidden, JsonResponse
+from django.core.management import call_command
+from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from . import inbound, workflow
-from .models import InboundMessage, OutreachEvent, Patient, Price, Provider, Request, Service, Task
+from .models import Estimate, InboundMessage, OutreachEvent, Patient, Price, Provider, Request, Service, StoredFile, Task
 from .rates import import_rates
 
 BOROUGHS = ["Bronx", "Brooklyn", "Manhattan", "Queens", "Staten Island"]
@@ -248,3 +252,48 @@ def inbound_email(request):
 @csrf_exempt
 def inbound_fax(request):
     return _inbound_hook(request, OutreachEvent.Channel.FAX)
+
+
+def _file_owner_practice_id(name):
+    """Return (found, practice_id) for the record that owns an uploaded file."""
+    for model, field, practice_path in (
+        (Request, "order_document", "practice_id"),
+        (OutreachEvent, "attachment", "request__practice_id"),
+        (Estimate, "document", "request__practice_id"),
+        (InboundMessage, "attachment", "request__practice_id"),
+    ):
+        row = model.objects.filter(**{field: name}).values_list(practice_path, flat=True).first()
+        if row is not None or model.objects.filter(**{field: name}).exists():
+            return True, row
+    return False, None
+
+
+@login_required
+def stored_file(request, name):
+    """Serve a database-stored upload to signed-in users allowed to see it.
+
+    The care team (is_staff) sees everything; practice staff only see files on
+    their own practice's requests. Unmatched inbound faxes are care-team only."""
+    found, practice_id = _file_owner_practice_id(name)
+    if not found:
+        raise Http404
+    if not request.user.is_staff:
+        practice = practice_or_none(request.user)
+        if practice is None or practice.id != practice_id:
+            raise Http404
+    row = get_object_or_404(StoredFile, name=name)
+    response = HttpResponse(bytes(row.content), content_type=row.content_type or "application/octet-stream")
+    response["Content-Disposition"] = f'inline; filename="{name.rsplit("/", 1)[-1]}"'
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+def cron_followups(request):
+    """Called by Vercel Cron with "Authorization: Bearer <CRON_SECRET>"."""
+    secret = settings.CRON_SECRET
+    if not secret or not hmac.compare_digest(request.headers.get("Authorization", ""), f"Bearer {secret}"):
+        return HttpResponseForbidden("bad cron secret")
+    out = io.StringIO()
+    call_command("send_followups", stdout=out)
+    return JsonResponse({"ok": True, "result": out.getvalue().strip()})

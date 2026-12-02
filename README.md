@@ -136,3 +136,20 @@ themselves. The tests use PydanticAI's fake models, so no API key is needed.
 - Reading text from faxed images (OCR) before the agent sees them.
 - Sign-in by emailed link with a second step, cancellations and moved
   appointments, bill checking, payments, and Hint or Atlas.md integration.
+
+## Deploy on Vercel (free Hobby plan)
+
+1. In Vercel, **Add New → Project** and import `Uzzije/dpc-care-automation`. It detects Django; leave the defaults.
+2. Before the first deploy, open **Storage → Create → Neon (Postgres)** and connect it to the project. That sets `DATABASE_URL`.
+3. Under **Settings → Environment Variables** add:
+   - `DJANGO_SECRET_KEY` — a long random string (`python -c "import secrets; print(secrets.token_urlsafe(50))"`)
+   - `CRON_SECRET` — another random string
+   - `ADMIN_USERNAME`, `ADMIN_PASSWORD`, optionally `ADMIN_EMAIL`
+   - `DEMO_PRACTICE_NAME` — e.g. `Demo DPC`, so the admin login can create requests
+4. Deploy. The build runs `python manage.py bootstrap`: migrations, the NYC price data (first deploy only), contacts and the admin login.
+
+What's different on Vercel:
+- Uploads (orders, estimates, faxes) are kept in Postgres and served at `/files/...` only to the owning practice and the care team.
+- Follow-up reminders run once a day via Vercel Cron (`vercel.json`); Hobby allows daily crons only.
+- Outbound email uses `EMAIL_*` settings; fax/SMS still print to the logs until a vendor is wired up.
+- **No real patient data yet.** Vercel's BAA is a paid add-on; use demo patients only.

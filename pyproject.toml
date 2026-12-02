@@ -1,0 +1,12 @@
+[project]
+name = "dpc-care-automation"
+version = "0.1.0"
+requires-python = ">=3.12"
+
+[tool.vercel]
+entrypoint = "config.wsgi:application"
+
+[tool.vercel.scripts]
+# Runs on each Vercel deploy, after dependencies install: migrate, load the NYC
+# price data if the database is empty, create the admin login from env vars.
+build = "python manage.py bootstrap"
