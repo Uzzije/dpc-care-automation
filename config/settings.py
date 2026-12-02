@@ -10,6 +10,22 @@ import dj_database_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+def _load_env_file(path):
+    """Read KEY=value lines from `neon env pull` output; real env vars win."""
+    if not path.exists():
+        return
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.removeprefix("export ").split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+for _name in (".env.local", ".env"):
+    _load_env_file(BASE_DIR / _name)
+
+
 ON_VERCEL = bool(os.environ.get("VERCEL"))
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
@@ -67,8 +83,16 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
-# Vercel's Neon integration sets DATABASE_URL (POSTGRES_URL on some setups).
-_db_url = os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL") or f"sqlite:///{BASE_DIR / 'db.sqlite3'}"
+# Neon gives two URLs. App traffic uses the pooled one (PgBouncer, transaction
+# mode); migrations and the bootstrap lock need a real session, so management
+# commands run with DJANGO_DB_DIRECT=1 use DATABASE_URL_UNPOOLED.
+_direct = os.environ.get("DJANGO_DB_DIRECT") == "1"
+_db_url = (
+    (os.environ.get("DATABASE_URL_UNPOOLED") if _direct else None)
+    or os.environ.get("DATABASE_URL")
+    or os.environ.get("POSTGRES_URL")
+    or f"sqlite:///{BASE_DIR / 'db.sqlite3'}"
+)
 DATABASES = {
     "default": dj_database_url.parse(
         _db_url,
@@ -76,6 +100,8 @@ DATABASES = {
         ssl_require=_db_url.startswith("postgres") and "localhost" not in _db_url,
     )
 }
+if "-pooler." in _db_url:
+    DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"] = True  # required behind PgBouncer
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
