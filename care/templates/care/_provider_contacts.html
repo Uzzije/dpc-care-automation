@@ -1,0 +1,8 @@
+<div class="msg">
+  <b>Contacts for {{ p.name }}</b><br>
+  Estimate line: {% if p.estimate_phone %}<b>{{ p.estimate_phone }}</b>{% if p.contact_line_type %} <span class="mute">({{ p.get_contact_line_type_display }})</span>{% endif %}{% else %}none on file{% endif %}
+  · Fax: {{ p.fax|default:"none on file" }} · Email: {{ p.email|default:"none on file" }}
+  {% if p.contact_notes %}<br><span class="mute">{{ p.contact_notes }}</span>{% endif %}
+  {% if p.contact_source_url %}<br><a href="{{ p.contact_source_url }}">Source</a>{% if p.contacts_checked_on %} <span class="mute">checked {{ p.contacts_checked_on|date:"M j, Y" }}</span>{% endif %}{% endif %}
+  {% if not p.fax and not p.email %}<br>No fax or email published: call the estimate line, ask where to send the request, and save it in the admin.{% endif %}
+</div>

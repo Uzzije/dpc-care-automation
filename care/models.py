@@ -81,6 +81,24 @@ class Provider(models.Model):
     fax = models.CharField(max_length=40, blank=True)
     email = models.EmailField(blank=True)
     price_source_url = models.URLField(max_length=500, blank=True)
+    # Where to ask for a self-pay estimate (often financial counseling, not scheduling).
+    estimate_phone = models.CharField(max_length=40, blank=True)
+    LINE_TYPES = [
+        ("estimate", "Price estimates"),
+        ("estimate_uninsured", "Estimates for uninsured patients"),
+        ("good_faith_estimate", "Good Faith Estimate requests"),
+        ("financial_counseling", "Financial counseling"),
+        ("financial_services", "Financial services"),
+        ("financial_advisory", "Financial advisory"),
+        ("financial_assistance", "Financial assistance"),
+        ("charges_questions", "Questions about charges"),
+        ("billing", "Patient billing"),
+        ("admitting", "Admitting"),
+    ]
+    contact_line_type = models.CharField(max_length=40, blank=True, choices=LINE_TYPES)
+    contact_notes = models.TextField(blank=True)
+    contact_source_url = models.URLField(max_length=500, blank=True)
+    contacts_checked_on = models.DateField(null=True, blank=True)
 
     def __str__(self):
         return self.name

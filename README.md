@@ -38,6 +38,7 @@ python manage.py migrate
 python manage.py load_services
 git clone --depth 1 https://github.com/nathansutton/hospital-price-transparency ../hpt
 python manage.py load_hospital_prices ../hpt      # 1,244 cash prices at 27 NYC hospitals
+python manage.py load_provider_contacts            # estimate lines, faxes and emails for those hospitals
 python manage.py seed_demo                         # logins: doctor / ops
 python manage.py runserver
 ```
@@ -125,9 +126,11 @@ themselves. The tests use PydanticAI's fake models, so no API key is needed.
 
 ## Not built yet
 
-- Hospital scheduling contacts. The price files have no fax numbers or emails,
-  so the team enters the recipient when sending. A contacts list for the 27
-  hospitals is a one-time research job.
+- Fax numbers and emails for most hospitals. `care/data/nyc_hospital_contacts.csv`
+  has a published estimate line for all 27 hospitals, each with its source
+  page, but only Mount Sinai publishes faxes and only Montefiore an email.
+  For the others, the team calls the estimate line, asks where to send
+  requests, and saves the answer in the admin.
 - Fax and SMS vendor adapters, and a relay from your email vendor's inbound
   hook. Choose vendors that sign a BAA.
 - Reading text from faxed images (OCR) before the agent sees them.

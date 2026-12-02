@@ -10,9 +10,7 @@
 {% if r.status == "to_send" and draft %}
   <h2>1. Review and send the request</h2>
   {% if draft.error %}<p class="msg error">Last attempt failed: {{ draft.error }}</p>{% endif %}
-  {% with p=r.chosen_price.provider %}
-  <p class="mute">On file for {{ p.name }}: fax {{ p.fax|default:"none" }} · email {{ p.email|default:"none" }} · scheduling {{ p.scheduling_phone|default:"none" }}</p>
-  {% endwith %}
+  {% include "care/_provider_contacts.html" with p=r.chosen_price.provider %}
   <form method="post">{% csrf_token %}
     <div class="grid">
       <div><label for="channel">Send by</label><select id="channel" name="channel"><option value="fax" {% if draft.channel == "fax" %}selected{% endif %}>Fax</option><option value="email" {% if draft.channel == "email" %}selected{% endif %}>Email</option></select></div>
@@ -29,6 +27,7 @@
 
 {% if r.status == "awaiting_reply" %}
   <h2>2. Confirm the provider's reply</h2>
+  {% include "care/_provider_contacts.html" with p=r.chosen_price.provider %}
   {% if latest %}
     <p><b>Latest reply</b> <span class="mute">{{ latest.get_channel_display }} from {{ latest.sender }}, {{ latest.received_at|date:"M j, g:i A" }}{% if latest.attachment %} · <a href="{{ latest.attachment.url }}">attachment</a>{% endif %}</span></p>
     {% if reading %}

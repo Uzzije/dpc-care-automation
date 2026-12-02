@@ -399,3 +399,27 @@ class ServiceAgentTests(Base):
     @override_settings(LLM_MODEL="")
     def test_no_model_means_no_ai_fallback(self):
         self.assertEqual(workflow.match_services("zzqx"), [])
+
+
+class ProviderContactTests(TestCase):
+    def test_bundled_contacts_load_by_ccn_without_erasing_hand_entries(self):
+        Provider.objects.create(name="Mount Sinai Hospital", kind="hospital", ccn="330024")
+        p = Provider.objects.create(name="The Brooklyn Hospital Center", kind="hospital", ccn="330056", fax="718-555-0199")
+        call_command("load_provider_contacts", verbosity=0, stderr=open("/dev/null", "w"))
+        ms = Provider.objects.get(ccn="330024")
+        self.assertEqual((ms.estimate_phone, ms.fax), ("212-824-7274", "212-876-7775"))
+        self.assertTrue(ms.contact_source_url.startswith("https://www.mountsinai.org/"))
+        self.assertIsNotNone(ms.contacts_checked_on)
+        p.refresh_from_db()
+        self.assertEqual(p.estimate_phone, "718-250-8080")
+        self.assertEqual(p.fax, "718-555-0199")  # blank CSV cell doesn't wipe a hand-entered fax
+
+    def test_every_row_has_a_phone_and_an_https_source(self):
+        import csv
+        from pathlib import Path
+        rows = list(csv.DictReader((Path(__file__).parent / "data" / "nyc_hospital_contacts.csv").open()))
+        self.assertEqual(len(rows), 27)
+        for row in rows:
+            self.assertRegex(row["estimate_phone"], r"^\d{3}-\d{3}-\d{4}$", row["hospital"])
+            self.assertTrue(row["source_url"].startswith("https://"), row["hospital"])
+            self.assertIn(row["line_type"], dict(Provider.LINE_TYPES), row["hospital"])
